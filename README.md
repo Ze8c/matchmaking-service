@@ -89,7 +89,7 @@ cp .env.example .env
 make run
 ```
 
-Проверка:
+Testing:
 
 ```bash
 make smoke
