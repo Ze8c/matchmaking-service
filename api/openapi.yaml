@@ -1,0 +1,172 @@
+openapi: 3.0.3
+info:
+  title: Matchmaking Service
+  version: 0.1.0
+  description: >
+    Двухступенчатый матчинг: векторный гейт + LLM-скоринг.
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service is alive
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        '200':
+          description: Prometheus exposition format
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /queue:
+    post:
+      summary: Enqueue a user
+      parameters:
+        - $ref: '#/components/parameters/UserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnqueueRequest'
+      responses:
+        '200':
+          description: Enqueued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnqueueResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Cancel user's queue entry
+      parameters:
+        - $ref: '#/components/parameters/UserID'
+      responses:
+        '204':
+          description: Cancelled
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /queue/status:
+    get:
+      summary: Current queue status for the user
+      parameters:
+        - $ref: '#/components/parameters/UserID'
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  parameters:
+    UserID:
+      name: X-User-ID
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Идентификатор пользователя (MVP-заглушка auth).
+
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid X-User-ID
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: User not in queue
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: User is already enqueued
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    EnqueueRequest:
+      type: object
+      description: Достаточно bio или tags для построения эмбеддинга.
+      properties:
+        display_name:
+          type: string
+        bio:
+          type: string
+          maxLength: 2000
+        tags:
+          type: array
+          items:
+            type: string
+      example:
+        display_name: Alice
+        bio: loves go and rust
+        tags: [golang, backend]
+
+    EnqueueResponse:
+      type: object
+      required: [user_id, status, expires_at]
+      properties:
+        user_id:
+          type: string
+        status:
+          type: string
+          enum: [waiting, matched, cancelled]
+        expires_at:
+          type: string
+          format: date-time
+
+    StatusResponse:
+      type: object
+      required: [user_id, status]
+      properties:
+        user_id:
+          type: string
+        status:
+          type: string
+          enum: [waiting, matched, cancelled]
+        session_id:
+          type: string
+          description: Заполнен, если status=matched.
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
