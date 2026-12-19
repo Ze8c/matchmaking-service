@@ -75,7 +75,7 @@ func (s *Service) Enqueue(ctx context.Context, userID string, req EnqueueRequest
 	}
 	prof.Embedding = profile.Embedding{Vec: vec}
 	if err := prof.Validate(); err != nil {
-		return EnqueueResponse{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+		return EnqueueResponse{}, fmt.Errorf("%w: %w", ErrInvalidInput, err)
 	}
 
 	entry, err := queue.NewEntry(userID, prof, s.ttl)

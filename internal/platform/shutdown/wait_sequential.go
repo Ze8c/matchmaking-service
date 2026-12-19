@@ -22,7 +22,7 @@ func WaitSequential(ctx context.Context, timeout time.Duration, hooks ...hook) e
 
 	slog.Info("shutdown started", "reason", reason, "timeout", timeout)
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 
 	var errs []error

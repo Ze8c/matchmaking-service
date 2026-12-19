@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -40,13 +41,17 @@ func withUser(r *http.Request, uid string) *http.Request {
 	return r.WithContext(httpapi.WithUserID(r.Context(), uid))
 }
 
+func reqWithCtx(method, target string, body io.Reader) *http.Request {
+	return httptest.NewRequestWithContext(context.Background(), method, target, body)
+}
+
 func TestEnqueueHandler_Success(t *testing.T) {
 	svc := newService(t)
 	h := handlers.NewEnqueueHandler(svc)
 
 	body := `{"display_name":"Alice","bio":"loves go","tags":["backend"]}`
 	req := withUser(
-		httptest.NewRequest(http.MethodPost, "/queue", strings.NewReader(body)),
+		reqWithCtx(http.MethodPost, "/queue", strings.NewReader(body)),
 		"u1",
 	)
 	rec := httptest.NewRecorder()
@@ -62,7 +67,7 @@ func TestEnqueueHandler_Success(t *testing.T) {
 
 func TestEnqueueHandler_NoAuth(t *testing.T) {
 	h := handlers.NewEnqueueHandler(newService(t))
-	req := httptest.NewRequest(http.MethodPost, "/queue", strings.NewReader(`{"bio":"x"}`))
+	req := reqWithCtx(http.MethodPost, "/queue", strings.NewReader(`{"bio":"x"}`))
 	rec := httptest.NewRecorder()
 	h.Handle(rec, req)
 
@@ -74,7 +79,7 @@ func TestEnqueueHandler_NoAuth(t *testing.T) {
 func TestEnqueueHandler_InvalidJSON(t *testing.T) {
 	h := handlers.NewEnqueueHandler(newService(t))
 	req := withUser(
-		httptest.NewRequest(http.MethodPost, "/queue", strings.NewReader("not-json")),
+		reqWithCtx(http.MethodPost, "/queue", strings.NewReader("not-json")),
 		"u1",
 	)
 	rec := httptest.NewRecorder()
@@ -88,7 +93,7 @@ func TestEnqueueHandler_InvalidJSON(t *testing.T) {
 func TestEnqueueHandler_EmptyBody(t *testing.T) {
 	h := handlers.NewEnqueueHandler(newService(t))
 	req := withUser(
-		httptest.NewRequest(http.MethodPost, "/queue", strings.NewReader(`{}`)),
+		reqWithCtx(http.MethodPost, "/queue", strings.NewReader(`{}`)),
 		"u1",
 	)
 	rec := httptest.NewRecorder()
@@ -105,8 +110,7 @@ func TestEnqueueHandler_AlreadyEnqueued(t *testing.T) {
 
 	mk := func() *http.Request {
 		return withUser(
-			httptest.NewRequest(http.MethodPost, "/queue",
-				strings.NewReader(`{"bio":"loves go"}`)),
+			reqWithCtx(http.MethodPost, "/queue", strings.NewReader(`{"bio":"loves go"}`)),
 			"u1",
 		)
 	}
@@ -132,7 +136,7 @@ func TestCancelHandler(t *testing.T) {
 	// enqueue first
 	rec := httptest.NewRecorder()
 	enq.Handle(rec, withUser(
-		httptest.NewRequest(http.MethodPost, "/queue", strings.NewReader(`{"bio":"x"}`)),
+		reqWithCtx(http.MethodPost, "/queue", strings.NewReader(`{"bio":"x"}`)),
 		"u1",
 	))
 	if rec.Code != http.StatusOK {
@@ -142,7 +146,7 @@ func TestCancelHandler(t *testing.T) {
 	// cancel
 	rec = httptest.NewRecorder()
 	cancel.Handle(rec, withUser(
-		httptest.NewRequest(http.MethodDelete, "/queue", nil),
+		reqWithCtx(http.MethodDelete, "/queue", nil),
 		"u1",
 	))
 	if rec.Code != http.StatusNoContent {
@@ -152,7 +156,7 @@ func TestCancelHandler(t *testing.T) {
 	// cancel again → 404
 	rec = httptest.NewRecorder()
 	cancel.Handle(rec, withUser(
-		httptest.NewRequest(http.MethodDelete, "/queue", nil),
+		reqWithCtx(http.MethodDelete, "/queue", nil),
 		"u1",
 	))
 	if rec.Code != http.StatusNotFound {
@@ -164,7 +168,7 @@ func TestStatusHandler_NotFound(t *testing.T) {
 	h := handlers.NewStatusHandler(newService(t))
 	rec := httptest.NewRecorder()
 	h.Handle(rec, withUser(
-		httptest.NewRequest(http.MethodGet, "/queue/status", nil),
+		reqWithCtx(http.MethodGet, "/queue/status", nil),
 		"unknown",
 	))
 	if rec.Code != http.StatusNotFound {
@@ -179,13 +183,13 @@ func TestStatusHandler_Waiting(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	enq.Handle(rec, withUser(
-		httptest.NewRequest(http.MethodPost, "/queue", strings.NewReader(`{"bio":"x"}`)),
+		reqWithCtx(http.MethodPost, "/queue", strings.NewReader(`{"bio":"x"}`)),
 		"u1",
 	))
 
 	rec = httptest.NewRecorder()
 	status.Handle(rec, withUser(
-		httptest.NewRequest(http.MethodGet, "/queue/status", nil),
+		reqWithCtx(http.MethodGet, "/queue/status", nil),
 		"u1",
 	))
 	if rec.Code != http.StatusOK {

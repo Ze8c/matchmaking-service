@@ -45,7 +45,8 @@ func StartHttpRouter(port string) (HttpRouter, error) {
 	}
 
 	// We listen on the port synchronously — if it’s occupied, we return an error to `main`.
-	ln, err := net.Listen("tcp", server.Addr)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(context.Background(), "tcp", server.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("listen %s: %w", server.Addr, err)
 	}
